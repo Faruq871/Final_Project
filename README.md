@@ -1,2 +1,1 @@
-# Final_Project_DMV
-My Final Project in my course
+My Final Project in Data Mining and Visualization course
