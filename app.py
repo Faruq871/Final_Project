@@ -21,13 +21,12 @@ from sklearn.metrics import (
 # Konfigurasi Halaman
 st.set_page_config(
     page_title="Heart Attack Analysis & Prediction",
-    page_icon="❤️",
     layout="wide"
 )
 
 sns.set_theme(style="whitegrid")
 
-st.title("❤️ Heart Attack Analysis & Prediction Dashboard")
+st.title("Heart Attack Analysis & Prediction Dashboard")
 st.markdown("Unggah dataset `heart.csv` pada sidebar di sebelah kiri untuk memulai analisis EDA, uji statistik, dan pemodelan Machine Learning.")
 
 # --- SIDEBAR: UPLOAD DATASET ---
@@ -62,11 +61,11 @@ random_state = st.sidebar.number_input("Random State", value=42, step=1)
 
 # --- TABS NAVIGASI ---
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "📋 Ringkasan & Kualitas Data",
-    "📊 EDA & Visualisasi",
-    "🧪 Uji Statistik",
-    "🤖 Pemodelan & Evaluasi",
-    "🩺 Simulasi Prediksi"
+    "Ringkasan & Kualitas Data",
+    "EDA & Visualisasi",
+    "Uji Statistik",
+    "Pemodelan & Evaluasi",
+    "Simulasi Prediksi"
 ])
 
 # ==========================================
