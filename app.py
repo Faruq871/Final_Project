@@ -10,8 +10,15 @@ from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
+
+# 7 Classification Models
 from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.svm import SVC
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.naive_bayes import GaussianNB
+
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score,
@@ -29,7 +36,7 @@ sns.set_theme(style="whitegrid")
 st.title("Heart Attack Analysis & Prediction Dashboard")
 st.markdown(
     "Upload the `heart.csv` dataset in the left sidebar to explore the **7-step EDA workflow**, "
-    "run **statistical association tests**, compare **Machine Learning models**, and simulate **patient risk predictions**."
+    "run **statistical association tests**, compare **7 Machine Learning models**, and simulate **patient risk predictions**."
 )
 
 # --- SIDEBAR: UPLOAD DATASET ---
@@ -62,7 +69,7 @@ drop_duplicates = st.sidebar.checkbox("Drop duplicate rows before modeling", val
 test_size = st.sidebar.slider("Test Set Proportion", 0.1, 0.4, 0.2, 0.05)
 random_state = st.sidebar.number_input("Random State", value=42, step=1)
 
-# --- NAVIGATION TABS (7 EDA Steps + Modeling + Prediction) ---
+# --- NAVIGATION TABS ---
 tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "1. Data Quality",
     "2. Target Distribution",
@@ -71,7 +78,7 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "5. Categorical EDA",
     "6. Correlation Matrix",
     "7. Statistical Tests",
-    "8. Modeling & Evaluation",
+    "8. Modeling & Evaluation (7 Models)",
     "9. Prediction Simulator"
 ])
 
@@ -124,7 +131,7 @@ with tab1:
     st.dataframe(special_code_summary, use_container_width=True)
     st.caption(
         "Note: Explicit missing values and special codes are distinct. "
-        "`caa = 4` and `thall = 0` are flagged for verification and retained in the raw dataset during EDA so their frequencies remain visible."
+        "`caa = 4` and `thall = 0` are flagged for verification and retained in the raw dataset during EDA."
     )
 
 
@@ -132,11 +139,6 @@ with tab1:
 
 with tab2:
     st.header("2. Target Variable Distribution (`output`)")
-    st.markdown(
-        "Checks whether classes `0` (lower chance of heart attack) and `1` (higher chance of heart attack) are balanced. "
-        "When imbalanced, accuracy alone is insufficient—precision, recall, F1-score, ROC-AUC, and confusion matrices should also be evaluated."
-    )
-
     col_t1, col_t2 = st.columns([1, 2])
     with col_t1:
         target_counts = df["output"].value_counts().sort_index()
@@ -159,11 +161,6 @@ with tab2:
 
 with tab3:
     st.header("3. Descriptive Statistics for Numerical Features")
-    st.markdown(
-        "Mean, median, standard deviation, quartiles, minimum, and maximum help characterize the scale and spread of each feature. "
-        "Comparisons grouped by `output` are descriptive and do not imply causation."
-    )
-
     st.subheader("Overall Descriptive Statistics")
     st.dataframe(df[numerical_features].describe().T.round(2), use_container_width=True)
 
@@ -176,11 +173,6 @@ with tab3:
 
 with tab4:
     st.header("4. Numerical Feature Distributions & Outliers by Target")
-    st.markdown(
-        "Histograms display distribution shape and skewness, while boxplots compare medians, interquartile ranges, "
-        "and extreme observations across target classes. Outliers are retained since they may reflect genuine clinical variation."
-    )
-
     selected_num = st.selectbox("Select a numerical feature:", numerical_features)
     col_n1, col_n2 = st.columns(2)
     with col_n1:
@@ -218,7 +210,6 @@ with tab5:
 
 with tab6:
     st.header("6. Correlation Matrix (Numerical Features)")
-    st.markdown("Pearson correlation heatmap across numerical features and the binary target (`output`).")
     fig, ax = plt.subplots(figsize=(8, 5.5))
     corr = df[numerical_features + ["output"]].corr()
     sns.heatmap(corr, annot=True, fmt=".2f", cmap="coolwarm", center=0, ax=ax)
@@ -230,8 +221,6 @@ with tab6:
 
 with tab7:
     st.header("7. Exploratory Statistical Association Tests")
-    st.markdown("Non-parametric and contingency tests used to complement the visual EDA findings.")
-
     st.subheader("Mann-Whitney U Test (Numerical Features vs Target)")
     mw_results = []
     for col in numerical_features:
@@ -263,7 +252,7 @@ with tab7:
     st.dataframe(pd.DataFrame(chi_results), use_container_width=True)
 
 
-# MODELING PIPELINE (CACHED)
+# MODELING PIPELINE: 7 MODELS (CACHED)
 
 @st.cache_resource
 def train_models(data, drop_dup, test_sz, seed):
@@ -281,7 +270,7 @@ def train_models(data, drop_dup, test_sz, seed):
     ])
     cat_transformer = Pipeline(steps=[
         ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("onehot", OneHotEncoder(handle_unknown="ignore"))
+        ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False))
     ])
 
     preprocessor = ColumnTransformer(transformers=[
@@ -297,6 +286,26 @@ def train_models(data, drop_dup, test_sz, seed):
         "Random Forest": Pipeline(steps=[
             ("preprocessor", preprocessor),
             ("classifier", RandomForestClassifier(n_estimators=200, random_state=seed))
+        ]),
+        "Decision Tree": Pipeline(steps=[
+            ("preprocessor", preprocessor),
+            ("classifier", DecisionTreeClassifier(random_state=seed))
+        ]),
+        "Support Vector Machine (SVM)": Pipeline(steps=[
+            ("preprocessor", preprocessor),
+            ("classifier", SVC(probability=True, random_state=seed))
+        ]),
+        "K-Nearest Neighbors (KNN)": Pipeline(steps=[
+            ("preprocessor", preprocessor),
+            ("classifier", KNeighborsClassifier(n_neighbors=5))
+        ]),
+        "Gaussian Naive Bayes": Pipeline(steps=[
+            ("preprocessor", preprocessor),
+            ("classifier", GaussianNB())
+        ]),
+        "Gradient Boosting": Pipeline(steps=[
+            ("preprocessor", preprocessor),
+            ("classifier", GradientBoostingClassifier(random_state=seed))
         ])
     }
 
@@ -328,10 +337,10 @@ def train_models(data, drop_dup, test_sz, seed):
 results, X_train, X_test, y_train, y_test = train_models(df, drop_duplicates, test_size, random_state)
 
 
-# TAB 8: MODELING & EVALUATION
+# TAB 8: MODELING & EVALUATION (7 MODELS)
 
 with tab8:
-    st.header("8. Model Training & Performance Evaluation")
+    st.header("8. Model Training & Performance Evaluation (7 Models)")
     st.subheader("Model Comparison (Test Set & 5-Fold Stratified CV)")
     metrics_df = pd.DataFrame({
         name: {
@@ -343,7 +352,7 @@ with tab8:
             "Test ROC-AUC": round(res["roc_auc"], 4),
         }
         for name, res in results.items()
-    }).T
+    }).T.sort_values(by="Test ROC-AUC", ascending=False)
     st.dataframe(metrics_df, use_container_width=True)
 
     selected_model_name = st.selectbox("Select a model for detailed diagnostics:", list(results.keys()))
@@ -384,7 +393,7 @@ with tab8:
 
 with tab9:
     st.header("9. Interactive Heart Attack Risk Simulator")
-    pred_model_name = st.selectbox("Select Model:", list(results.keys()), key="pred_model")
+    pred_model_name = st.selectbox("Select Primary Model:", list(results.keys()), key="pred_model")
     active_model = results[pred_model_name]["model"]
 
     with st.form("prediction_form"):
@@ -414,10 +423,40 @@ with tab9:
             "fbs": fbs, "restecg": restecg, "thalachh": thalachh, "exng": exng,
             "oldpeak": oldpeak, "slp": slp, "caa": caa, "thall": thall
         }])
+
+        # Primary selected model result
         prob = active_model.predict_proba(input_df)[0][1]
         pred = active_model.predict(input_df)[0]
 
+        st.subheader(f"Primary Model Result: {pred_model_name}")
         if pred == 1:
             st.error(f"**Prediction: High Risk (Output = 1)** — Estimated Probability: **{prob*100:.2f}%**")
         else:
             st.success(f"**Prediction: Low Risk (Output = 0)** — Estimated Probability: **{prob*100:.2f}%**")
+
+        # Comparison across all 7 models
+        st.divider()
+        st.subheader("All 7 Models Prediction Comparison")
+        all_preds = []
+        high_risk_votes = 0
+
+        for name, res in results.items():
+            m = res["model"]
+            p = m.predict_proba(input_df)[0][1]
+            cls = int(m.predict(input_df)[0])
+            if cls == 1:
+                high_risk_votes += 1
+            all_preds.append({
+                "Model": name,
+                "Prediction": "High Risk (1)" if cls == 1 else "Low Risk (0)",
+                "High Risk Probability (%)": round(p * 100, 2),
+                "Model Test ROC-AUC": round(res["roc_auc"], 4)
+            })
+
+        pred_summary_df = pd.DataFrame(all_preds).sort_values(by="High Risk Probability (%)", ascending=False)
+        st.dataframe(pred_summary_df, use_container_width=True)
+
+        st.info(
+            f"**Ensemble Consensus:** **{high_risk_votes} out of {len(results)} models** "
+            f"predict **High Risk (Output = 1)** for this patient profile."
+        )
