@@ -18,7 +18,7 @@ from sklearn.metrics import (
     roc_auc_score, confusion_matrix, ConfusionMatrixDisplay, RocCurveDisplay
 )
 
-# Konfigurasi Halaman
+# Page Configuration
 st.set_page_config(
     page_title="Heart Attack Analysis & Prediction",
     layout="wide"
@@ -27,61 +27,69 @@ st.set_page_config(
 sns.set_theme(style="whitegrid")
 
 st.title("Heart Attack Analysis & Prediction Dashboard")
-st.markdown("Unggah dataset `heart.csv` pada sidebar di sebelah kiri untuk memulai analisis EDA, uji statistik, dan pemodelan Machine Learning.")
+st.markdown(
+    "Upload the `heart.csv` dataset in the left sidebar to explore the **7-step EDA workflow**, "
+    "run **statistical association tests**, compare **Machine Learning models**, and simulate **patient risk predictions**."
+)
 
 # --- SIDEBAR: UPLOAD DATASET ---
 st.sidebar.header("1. Upload Dataset")
-uploaded_file = st.sidebar.file_uploader("Upload file CSV (heart.csv)", type=["csv"])
+uploaded_file = st.sidebar.file_uploader("Upload CSV file (heart.csv)", type=["csv"])
 
 if uploaded_file is None:
-    st.info("👈 Silakan unggah file `heart.csv` terlebih dahulu di sidebar.")
+    st.info("👈 Please upload the `heart.csv` file in the sidebar to begin.")
     st.stop()
 
 # Load data
 df = pd.read_csv(uploaded_file)
 
-# Validasi kolom wajib
+# Validate required columns
 required_cols = [
     "age", "sex", "cp", "trtbps", "chol", "fbs", "restecg",
     "thalachh", "exng", "oldpeak", "slp", "caa", "thall", "output"
 ]
 missing_cols = [c for c in required_cols if c not in df.columns]
 if missing_cols:
-    st.error(f"Kolom berikut tidak ditemukan di dataset Anda: {missing_cols}")
+    st.error(f"The following required columns are missing from your dataset: {missing_cols}")
     st.stop()
 
 numerical_features = ["age", "trtbps", "chol", "thalachh", "oldpeak"]
 categorical_features = ["sex", "cp", "fbs", "restecg", "exng", "slp", "caa", "thall"]
 
-# --- SIDEBAR: OPSI PREPROCESSING & MODELING ---
-st.sidebar.header("2. Pengaturan Pemodelan")
-drop_duplicates = st.sidebar.checkbox("Hapus baris duplikat sebelum modeling", value=True)
-test_size = st.sidebar.slider("Proporsi Data Test", 0.1, 0.4, 0.2, 0.05)
+# --- SIDEBAR: PREPROCESSING & MODELING OPTIONS ---
+st.sidebar.header("2. Modeling Settings")
+drop_duplicates = st.sidebar.checkbox("Drop duplicate rows before modeling", value=True)
+test_size = st.sidebar.slider("Test Set Proportion", 0.1, 0.4, 0.2, 0.05)
 random_state = st.sidebar.number_input("Random State", value=42, step=1)
 
-# --- TABS NAVIGASI ---
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "Ringkasan & Kualitas Data",
-    "EDA & Visualisasi",
-    "Uji Statistik",
-    "Pemodelan & Evaluasi",
-    "Simulasi Prediksi"
+# --- NAVIGATION TABS (7 EDA Steps + Modeling + Prediction) ---
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
+    "1. Data Quality",
+    "2. Target Distribution",
+    "3. Descriptive Stats",
+    "4. Numerical EDA",
+    "5. Categorical EDA",
+    "6. Correlation Matrix",
+    "7. Statistical Tests",
+    "8. Modeling & Evaluation",
+    "9. Prediction Simulator"
 ])
 
-# ==========================================
-# TAB 1: RINGKASAN & KUALITAS DATA
-# ==========================================
+
+# TAB 1: DATA STRUCTURE & QUALITY SUMMARY
+
 with tab1:
-    st.subheader("Pratinjau Dataset")
+    st.header("1. Data Structure & Quality Summary")
+    st.subheader("Dataset Preview")
     st.dataframe(df.head(10), use_container_width=True)
 
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Jumlah Baris", df.shape[0])
-    col2.metric("Jumlah Kolom", df.shape[1])
+    col1.metric("Number of Rows", df.shape[0])
+    col2.metric("Number of Columns", df.shape[1])
     col3.metric("Total Missing Values", int(df.isna().sum().sum()))
-    col4.metric("Baris Duplikat", int(df.duplicated().sum()))
+    col4.metric("Duplicate Rows", int(df.duplicated().sum()))
 
-    st.subheader("Struktur & Kualitas Data")
+    st.subheader("Data Types, Missing Values & Uniqueness")
     quality_summary = pd.DataFrame({
         "dtype": df.dtypes.astype(str),
         "missing_count": df.isna().sum(),
@@ -90,7 +98,7 @@ with tab1:
     })
     st.dataframe(quality_summary, use_container_width=True)
 
-    st.subheader("Pemeriksaan Domain Nilai Kategori")
+    st.subheader("Categorical Domain Validation & Special Codes")
     expected_categories = {
         "sex": [0, 1], "cp": [0, 1, 2, 3], "fbs": [0, 1],
         "restecg": [0, 1, 2], "exng": [0, 1], "slp": [0, 1, 2],
@@ -107,98 +115,156 @@ with tab1:
             "values_to_review": str(unexpected)
         })
     st.dataframe(pd.DataFrame(category_check), use_container_width=True)
-    st.caption("Catatan: `caa = 4` dan `thall = 0` ditandai untuk verifikasi (bukan otomatis dianggap missing value selama EDA).")
 
-# ==========================================
-# TAB 2: EDA & VISUALISASI
-# ==========================================
+    special_code_summary = pd.DataFrame({
+        "feature": ["caa", "thall"],
+        "code_to_review": [4, 0],
+        "frequency": [int((df["caa"] == 4).sum()), int((df["thall"] == 0).sum())]
+    })
+    st.dataframe(special_code_summary, use_container_width=True)
+    st.caption(
+        "Note: Explicit missing values and special codes are distinct. "
+        "`caa = 4` and `thall = 0` are flagged for verification and retained in the raw dataset during EDA so their frequencies remain visible."
+    )
+
+
+# TAB 2: TARGET VARIABLE DISTRIBUTION
+
 with tab2:
-    st.subheader("1. Distribusi Variabel Target (`output`)")
+    st.header("2. Target Variable Distribution (`output`)")
+    st.markdown(
+        "Checks whether classes `0` (lower chance of heart attack) and `1` (higher chance of heart attack) are balanced. "
+        "When imbalanced, accuracy alone is insufficient—precision, recall, F1-score, ROC-AUC, and confusion matrices should also be evaluated."
+    )
+
     col_t1, col_t2 = st.columns([1, 2])
     with col_t1:
         target_counts = df["output"].value_counts().sort_index()
         target_percent = (df["output"].value_counts(normalize=True).sort_index() * 100).round(2)
         st.dataframe(pd.DataFrame({"count": target_counts, "percentage (%)": target_percent}), use_container_width=True)
     with col_t2:
-        fig, ax = plt.subplots(figsize=(6, 3.5))
-        sns.countplot(data=df, x="output", color="steelblue", ax=ax)
-        ax.set_title("Distribusi Kelas Target (output)")
+        fig, ax = plt.subplots(figsize=(7, 4.5))
+        sns.countplot(data=df, x="output", order=sorted(df["output"].dropna().unique()), color="steelblue", ax=ax)
+        ax.set_title("Target Class Distribution (output)")
+        ax.set_xlabel("Target Class (output)")
+        ax.set_ylabel("Number of Observations")
         for bar in ax.patches:
             h = bar.get_height()
-            ax.annotate(f"{int(h)}", (bar.get_x() + bar.get_width()/2, h), ha="center", va="bottom", xytext=(0, 3), textcoords="offset points")
+            ax.annotate(f"{int(h)}", (bar.get_x() + bar.get_width()/2, h),
+                        ha="center", va="bottom", xytext=(0, 4), textcoords="offset points")
         st.pyplot(fig)
 
-    st.divider()
-    st.subheader("2. Statistik Deskriptif Fitur Numerik")
+
+# TAB 3: DESCRIPTIVE STATISTICS (NUMERICAL)
+
+with tab3:
+    st.header("3. Descriptive Statistics for Numerical Features")
+    st.markdown(
+        "Mean, median, standard deviation, quartiles, minimum, and maximum help characterize the scale and spread of each feature. "
+        "Comparisons grouped by `output` are descriptive and do not imply causation."
+    )
+
+    st.subheader("Overall Descriptive Statistics")
     st.dataframe(df[numerical_features].describe().T.round(2), use_container_width=True)
 
-    st.subheader("3. Distribusi Fitur Numerik Berdasarkan Target")
-    selected_num = st.selectbox("Pilih fitur numerik:", numerical_features)
+    st.subheader("Descriptive Statistics Grouped by Target (`output`)")
+    num_by_target = df.groupby("output")[numerical_features].agg(["count", "mean", "median", "std"]).round(2)
+    st.dataframe(num_by_target, use_container_width=True)
+
+
+# TAB 4: NUMERICAL DISTRIBUTIONS & OUTLIERS
+
+with tab4:
+    st.header("4. Numerical Feature Distributions & Outliers by Target")
+    st.markdown(
+        "Histograms display distribution shape and skewness, while boxplots compare medians, interquartile ranges, "
+        "and extreme observations across target classes. Outliers are retained since they may reflect genuine clinical variation."
+    )
+
+    selected_num = st.selectbox("Select a numerical feature:", numerical_features)
     col_n1, col_n2 = st.columns(2)
     with col_n1:
-        fig, ax = plt.subplots(figsize=(6, 4))
+        fig, ax = plt.subplots(figsize=(6.5, 4))
         sns.histplot(data=df, x=selected_num, hue="output", kde=True, element="step", ax=ax)
-        ax.set_title(f"Histogram {selected_num} vs output")
+        ax.set_title(f"Histogram: {selected_num} vs output")
         st.pyplot(fig)
     with col_n2:
-        fig, ax = plt.subplots(figsize=(6, 4))
+        fig, ax = plt.subplots(figsize=(6.5, 4))
         sns.boxplot(data=df, x="output", y=selected_num, ax=ax)
-        ax.set_title(f"Boxplot {selected_num} vs output")
+        ax.set_title(f"Boxplot: {selected_num} vs output")
         st.pyplot(fig)
 
-    st.divider()
-    st.subheader("4. Distribusi Fitur Kategorikal Berdasarkan Target")
-    selected_cat = st.selectbox("Pilih fitur kategorikal:", categorical_features)
-    fig, ax = plt.subplots(figsize=(7, 4))
-    sns.countplot(data=df, x=selected_cat, hue="output", ax=ax)
-    ax.set_title(f"Distribusi {selected_cat} berdasarkan output")
-    st.pyplot(fig)
 
-    st.divider()
-    st.subheader("5. Korelasi Antarfitur Numerik")
-    fig, ax = plt.subplots(figsize=(7, 5))
+# TAB 5: CATEGORICAL DISTRIBUTIONS & TARGET RATE
+
+with tab5:
+    st.header("5. Categorical Feature Distributions & Target Class Proportions")
+    selected_cat = st.selectbox("Select a categorical feature:", categorical_features)
+
+    col_c1, col_c2 = st.columns([2, 1])
+    with col_c1:
+        fig, ax = plt.subplots(figsize=(7, 4.2))
+        sns.countplot(data=df, x=selected_cat, hue="output", ax=ax)
+        ax.set_title(f"Count Distribution of {selected_cat} by output")
+        ax.set_ylabel("Count")
+        st.pyplot(fig)
+    with col_c2:
+        st.subheader("Cross-Tabulation (%)")
+        ct_pct = (pd.crosstab(df[selected_cat], df["output"], normalize="index") * 100).round(2)
+        st.dataframe(ct_pct, use_container_width=True)
+
+
+# TAB 6: CORRELATION MATRIX
+
+with tab6:
+    st.header("6. Correlation Matrix (Numerical Features)")
+    st.markdown("Pearson correlation heatmap across numerical features and the binary target (`output`).")
+    fig, ax = plt.subplots(figsize=(8, 5.5))
     corr = df[numerical_features + ["output"]].corr()
     sns.heatmap(corr, annot=True, fmt=".2f", cmap="coolwarm", center=0, ax=ax)
     ax.set_title("Correlation Heatmap")
     st.pyplot(fig)
 
-# ==========================================
-# TAB 3: UJI STATISTIK EKSPLORATIF
-# ==========================================
-with tab3:
-    st.subheader("Uji Mann-Whitney U (Fitur Numerik vs Target)")
+
+# TAB 7: EXPLORATORY STATISTICAL TESTS
+
+with tab7:
+    st.header("7. Exploratory Statistical Association Tests")
+    st.markdown("Non-parametric and contingency tests used to complement the visual EDA findings.")
+
+    st.subheader("Mann-Whitney U Test (Numerical Features vs Target)")
     mw_results = []
     for col in numerical_features:
         g0 = df[df["output"] == 0][col].dropna()
         g1 = df[df["output"] == 1][col].dropna()
         stat, p_val = mannwhitneyu(g0, g1, alternative="two-sided")
         mw_results.append({
-            "Fitur": col,
+            "Feature": col,
             "Median (output=0)": round(g0.median(), 2),
             "Median (output=1)": round(g1.median(), 2),
-            "Statistik U": round(stat, 2),
+            "U Statistic": round(stat, 2),
             "p-value": round(p_val, 5),
-            "Signifikan (α=0.05)": "Ya" if p_val < 0.05 else "Tidak"
+            "Significant (α=0.05)": "Yes" if p_val < 0.05 else "No"
         })
     st.dataframe(pd.DataFrame(mw_results), use_container_width=True)
 
-    st.subheader("Uji Chi-Square (Fitur Kategorikal vs Target)")
+    st.subheader("Chi-Square Test of Independence (Categorical Features vs Target)")
     chi_results = []
     for col in categorical_features:
         ct = pd.crosstab(df[col], df["output"])
         chi2, p_val, dof, _ = chi2_contingency(ct)
         chi_results.append({
-            "Fitur": col,
+            "Feature": col,
             "Chi-Square": round(chi2, 2),
             "DoF": dof,
             "p-value": round(p_val, 5),
-            "Signifikan (α=0.05)": "Ya" if p_val < 0.05 else "Tidak"
+            "Significant (α=0.05)": "Yes" if p_val < 0.05 else "No"
         })
     st.dataframe(pd.DataFrame(chi_results), use_container_width=True)
 
-# ==========================================
-# PERSIAPAN PIPELINE MODELING (CACHED)
-# ==========================================
+
+# MODELING PIPELINE (CACHED)
+
 @st.cache_resource
 def train_models(data, drop_dup, test_sz, seed):
     df_model = data.drop_duplicates().copy() if drop_dup else data.copy()
@@ -261,11 +327,12 @@ def train_models(data, drop_dup, test_sz, seed):
 
 results, X_train, X_test, y_train, y_test = train_models(df, drop_duplicates, test_size, random_state)
 
-# ==========================================
-# TAB 4: PEMODELAN & EVALUASI
-# ==========================================
-with tab4:
-    st.subheader("Perbandingan Performa Model (Test Set & 5-Fold CV)")
+
+# TAB 8: MODELING & EVALUATION
+
+with tab8:
+    st.header("8. Model Training & Performance Evaluation")
+    st.subheader("Model Comparison (Test Set & 5-Fold Stratified CV)")
     metrics_df = pd.DataFrame({
         name: {
             "CV ROC-AUC (5-Fold)": round(res["cv_roc_auc"], 4),
@@ -279,7 +346,7 @@ with tab4:
     }).T
     st.dataframe(metrics_df, use_container_width=True)
 
-    selected_model_name = st.selectbox("Pilih model untuk detail evaluasi:", list(results.keys()))
+    selected_model_name = st.selectbox("Select a model for detailed diagnostics:", list(results.keys()))
     res = results[selected_model_name]
 
     col_m1, col_m2 = st.columns(2)
@@ -298,7 +365,10 @@ with tab4:
         st.pyplot(fig)
 
     st.subheader(f"Permutation Feature Importance ({selected_model_name})")
-    perm = permutation_importance(res["model"], X_test, y_test, n_repeats=10, random_state=random_state, scoring="roc_auc")
+    perm = permutation_importance(
+        res["model"], X_test, y_test, n_repeats=10,
+        random_state=random_state, scoring="roc_auc"
+    )
     imp_df = pd.DataFrame({
         "Feature": X_test.columns,
         "Importance Mean": perm.importances_mean
@@ -309,34 +379,34 @@ with tab4:
     ax.set_title("Permutation Importance (ROC-AUC)")
     st.pyplot(fig)
 
-# ==========================================
-# TAB 5: SIMULASI PREDIKSI INTERAKTIF
-# ==========================================
-with tab5:
-    st.subheader("Simulasi Prediksi Risiko Serangan Jantung")
-    pred_model_name = st.selectbox("Gunakan Model:", list(results.keys()), key="pred_model")
+
+# TAB 9: INTERACTIVE PREDICTION SIMULATOR
+
+with tab9:
+    st.header("9. Interactive Heart Attack Risk Simulator")
+    pred_model_name = st.selectbox("Select Model:", list(results.keys()), key="pred_model")
     active_model = results[pred_model_name]["model"]
 
     with st.form("prediction_form"):
         c1, c2, c3 = st.columns(3)
-        age = c1.number_input("Age (Umur)", 20, 100, int(df["age"].median()))
-        sex = c2.selectbox("Sex (0=Perempuan, 1=Laki-laki)", [0, 1])
+        age = c1.number_input("Age (years)", 20, 100, int(df["age"].median()))
+        sex = c2.selectbox("Sex (0 = Female, 1 = Male)", [0, 1])
         cp = c3.selectbox("Chest Pain Type (cp: 0-3)", [0, 1, 2, 3])
 
-        trtbps = c1.number_input("Resting Blood Pressure (trtbps)", 80, 220, int(df["trtbps"].median()))
-        chol = c2.number_input("Cholesterol (chol)", 100, 600, int(df["chol"].median()))
-        fbs = c3.selectbox("Fasting Blood Sugar > 120 (fbs)", [0, 1])
+        trtbps = c1.number_input("Resting Blood Pressure (trtbps, mm Hg)", 80, 220, int(df["trtbps"].median()))
+        chol = c2.number_input("Serum Cholesterol (chol, mg/dL)", 100, 600, int(df["chol"].median()))
+        fbs = c3.selectbox("Fasting Blood Sugar > 120 mg/dL (fbs: 0=No, 1=Yes)", [0, 1])
 
-        restecg = c1.selectbox("Resting ECG (restecg: 0-2)", [0, 1, 2])
-        thalachh = c2.number_input("Max Heart Rate (thalachh)", 60, 220, int(df["thalachh"].median()))
-        exng = c3.selectbox("Exercise Induced Angina (exng)", [0, 1])
+        restecg = c1.selectbox("Resting ECG Results (restecg: 0-2)", [0, 1, 2])
+        thalachh = c2.number_input("Max Heart Rate Achieved (thalachh)", 60, 220, int(df["thalachh"].median()))
+        exng = c3.selectbox("Exercise Induced Angina (exng: 0=No, 1=Yes)", [0, 1])
 
-        oldpeak = c1.number_input("ST Depression (oldpeak)", 0.0, 7.0, float(df["oldpeak"].median()), step=0.1)
-        slp = c2.selectbox("Slope (slp: 0-2)", [0, 1, 2])
-        caa = c3.selectbox("Major Vessels (caa: 0-4)", [0, 1, 2, 3, 4])
+        oldpeak = c1.number_input("ST Depression Induced by Exercise (oldpeak)", 0.0, 7.0, float(df["oldpeak"].median()), step=0.1)
+        slp = c2.selectbox("Slope of Peak Exercise ST Segment (slp: 0-2)", [0, 1, 2])
+        caa = c3.selectbox("Number of Major Vessels (caa: 0-4)", [0, 1, 2, 3, 4])
         thall = c1.selectbox("Thalassemia (thall: 0-3)", [0, 1, 2, 3])
 
-        submitted = st.form_submit_button("Prediksi Sekarang")
+        submitted = st.form_submit_button("Predict Risk Now")
 
     if submitted:
         input_df = pd.DataFrame([{
@@ -348,6 +418,6 @@ with tab5:
         pred = active_model.predict(input_df)[0]
 
         if pred == 1:
-            st.error(f"**Hasil Prediksi: Risiko Tinggi (Output = 1)** — Probabilitas: **{prob*100:.2f}%**")
+            st.error(f"**Prediction: High Risk (Output = 1)** — Estimated Probability: **{prob*100:.2f}%**")
         else:
-            st.success(f"**Hasil Prediksi: Risiko Rendah (Output = 0)** — Probabilitas Risiko Tinggi: **{prob*100:.2f}%**")
+            st.success(f"**Prediction: Low Risk (Output = 0)** — Estimated Probability: **{prob*100:.2f}%**")
