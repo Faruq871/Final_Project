@@ -35,7 +35,7 @@ sns.set_theme(style="whitegrid")
 
 st.title("Heart Attack Analysis & Prediction Dashboard")
 st.markdown(
-    "Upload the `heart.csv` dataset in the left sidebar to explore the **7-step EDA workflow**, "
+    "Upload the `heart.csv` dataset in the left sidebar to explore, "
     "run **statistical association tests**, compare **7 Machine Learning models**, and simulate **patient risk predictions**."
 )
 
@@ -44,7 +44,10 @@ st.sidebar.header("1. Upload Dataset")
 uploaded_file = st.sidebar.file_uploader("Upload CSV file (heart.csv)", type=["csv"])
 
 if uploaded_file is None:
-    st.info("👈 Please upload the `heart.csv` file in the sidebar to begin.")
+    st.info("👈 Please upload the `heart.csv` file in the sidebar to begin."
+           "Don't have the dataset yet? You can download it here first: "
+           "[Heart Attack Analysis & Prediction Dataset on Kaggle](https://www.kaggle.com/datasets/sonialikhan/heart-attack-analysis-and-prediction-dataset)"
+           )
     st.stop()
 
 # Load data
