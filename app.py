@@ -16,6 +16,7 @@ from sklearn.preprocessing import OneHotEncoder
 
 st.set_page_config(
     page_title="Tourist Attraction Analysis & Recommendation",
+    page_icon="🌴",
     layout="wide",
 )
 
@@ -41,16 +42,13 @@ def map_city(address: object) -> str:
 
 
 @st.cache_data
-def load_data(uploaded_file=None) -> pd.DataFrame:
-    if uploaded_file is not None:
-        df = pd.read_excel(uploaded_file)
-    else:
-        default_path = os.path.join("data", "Clean_Dataset.xlsx")
-        if not os.path.exists(default_path):
-            raise FileNotFoundError(
-                "Clean_Dataset.xlsx was not found in 'data/'. Please upload the file from the sidebar."
-            )
-        df = pd.read_excel(default_path)
+def load_data() -> pd.DataFrame:
+    default_path = os.path.join("data", "Clean_Dataset.xlsx")
+    if not os.path.exists(default_path):
+        raise FileNotFoundError(
+            f"Dataset not found at '{default_path}'. Make sure Clean_Dataset.xlsx is committed to the GitHub repository."
+        )
+    df = pd.read_excel(default_path)
 
     if "CityName" not in df.columns and "AttractionAddress" in df.columns:
         df["CityName"] = df["AttractionAddress"].apply(map_city)
@@ -152,15 +150,16 @@ def recommend_attractions(
     if city_df.empty:
         return pd.DataFrame()
 
-    catalog = (
-        city_df.groupby(["Attraction", "AttractionType"], as_index=False)
-        .agg(
-            Historical_Visits=("TransactionId", "count") if "TransactionId" in city_df.columns else ("Rating", "count"),
-            Avg_Historical_Rating=("Rating", "mean"),
+    catalog = city_df.groupby(["Attraction", "AttractionType"], as_index=False).agg(
+        Historical_Visits=(
+            "TransactionId",
+            "count",
         )
+        if "TransactionId" in city_df.columns
+        else ("Rating", "count"),
+        Avg_Historical_Rating=("Rating", "mean"),
     )
 
-    # Relative crowd score within the selected city
     max_visits = catalog["Historical_Visits"].max()
     catalog["Crowd_Index"] = catalog["Historical_Visits"] / max_visits if max_visits > 0 else 0.0
 
@@ -175,7 +174,6 @@ def recommend_attractions(
     )
     catalog["Predicted_Rating"] = model_pipe.predict(candidate_X)
 
-    # Crowd preference adjustment (soft ranking score)
     if crowd_pref == "Quiet / Off-peak":
         catalog["Recommendation_Score"] = catalog["Predicted_Rating"] - 0.35 * catalog["Crowd_Index"]
     elif crowd_pref == "Popular / Bustling":
@@ -202,6 +200,13 @@ st.caption("Exploring visitor ratings and recommending attractions across Bali, 
 
 # --- Sidebar ---
 st.sidebar.header("Filters")
+
+try:
+    df = load_data()
+except FileNotFoundError as exc:
+    st.error(str(exc))
+    st.stop()
+
 cities = sorted(df["CityName"].unique().tolist())
 selected_cities = st.sidebar.multiselect("Cities to inspect", cities, default=cities)
 filtered_df = df[df["CityName"].isin(selected_cities)] if selected_cities else df
@@ -224,12 +229,12 @@ with tab_eda:
     with col_left:
         st.subheader("Top 10 Most Visited Attractions")
         attr_counts = filtered_df["Attraction"].value_counts().head(10)
-        attr_pct = (attr_counts / len(filtered_df) * 100).round(2)
+        attr_pct = (attr_counts / len(filtered_df) * 100).round(2) if len(filtered_df) else pd.Series(dtype=float)
         fig, ax = plt.subplots(figsize=(9, 5))
         sns.barplot(x=attr_counts.values, y=attr_counts.index, color="steelblue", ax=ax)
         for i, (cnt, pct) in enumerate(zip(attr_counts.values, attr_pct.values)):
             ax.text(cnt + max(attr_counts.values) * 0.015, i, f"{cnt:,} ({pct}%)", va="center", fontsize=9)
-        ax.set(xlabel="Visits", ylabel="", xlim=(0, attr_counts.max() * 1.25))
+        ax.set(xlabel="Visits", ylabel="", xlim=(0, attr_counts.max() * 1.25 if len(attr_counts) else 1))
         plt.tight_layout()
         st.pyplot(fig)
         plt.close(fig)
