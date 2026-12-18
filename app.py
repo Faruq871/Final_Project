@@ -16,7 +16,6 @@ from sklearn.preprocessing import OneHotEncoder
 
 st.set_page_config(
     page_title="Tourist Attraction Analysis & Recommendation",
-    page_icon="🌴",
     layout="wide",
 )
 
@@ -202,15 +201,7 @@ st.title("Tourist Attraction Analysis & Recommendation")
 st.caption("Exploring visitor ratings and recommending attractions across Bali, Malang, and Yogyakarta.")
 
 # --- Sidebar ---
-st.sidebar.header("Data & Filters")
-uploaded_file = st.sidebar.file_uploader("Upload Clean_Dataset.xlsx (optional)", type=["xlsx"])
-
-try:
-    df = load_data(uploaded_file)
-except FileNotFoundError as exc:
-    st.error(str(exc))
-    st.stop()
-
+st.sidebar.header("Filters")
 cities = sorted(df["CityName"].unique().tolist())
 selected_cities = st.sidebar.multiselect("Cities to inspect", cities, default=cities)
 filtered_df = df[df["CityName"].isin(selected_cities)] if selected_cities else df
