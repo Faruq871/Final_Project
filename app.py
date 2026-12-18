@@ -28,49 +28,27 @@ from sklearn.metrics import (
 # Page Configuration
 st.set_page_config(
     page_title="Heart Attack Analysis & Prediction",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    page_icon="🫀",
+    layout="wide"
 )
 
-# --- CUSTOM INTERACTIVE DARK THEME CSS ---
+# --- CUSTOM INTERACTIVE UI STYLING ---
 st.markdown("""
 <style>
-    /* Main background gradient */
     .stApp {
         background: radial-gradient(circle at top left, #132238 0%, #0B1120 45%, #070B14 100%);
         color: #F1F5F9;
     }
-
-    /* Sidebar styling */
     section[data-testid="stSidebar"] {
         background: linear-gradient(180deg, #0F172A 0%, #111C33 100%);
-        border-right: 1px solid rgba(56, 189, 248, 0.18);
+        border-right: 1px solid rgba(56, 189, 248, 0.2);
     }
-
-    /* Hero banner */
-    .hero-card {
-        background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(244, 63, 94, 0.12));
-        border: 1px solid rgba(125, 211, 252, 0.25);
-        border-radius: 18px;
-        padding: 22px 26px;
-        margin-bottom: 18px;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-    }
-    .hero-title {
-        font-size: 2rem;
-        font-weight: 800;
+    h1 {
         background: linear-gradient(90deg, #38BDF8, #A78BFA, #FB7185);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
-        margin-bottom: 6px;
+        font-weight: 800 !important;
     }
-    .hero-sub {
-        color: #CBD5E1;
-        font-size: 0.98rem;
-        margin: 0;
-    }
-
-    /* Metric cards */
     div[data-testid="stMetric"] {
         background: rgba(30, 41, 59, 0.72);
         border: 1px solid rgba(148, 163, 184, 0.22);
@@ -83,15 +61,6 @@ st.markdown("""
         transform: translateY(-2px);
         border-color: #38BDF8;
     }
-    div[data-testid="stMetric"] label {
-        color: #94A3B8 !important;
-    }
-    div[data-testid="stMetric"] div[data-testid="stMetricValue"] {
-        color: #F8FAFC !important;
-        font-weight: 700;
-    }
-
-    /* Tabs styling */
     .stTabs [data-baseweb="tab-list"] {
         gap: 6px;
         background: rgba(15, 23, 42, 0.75);
@@ -105,21 +74,18 @@ st.markdown("""
         padding: 8px 14px;
         color: #CBD5E1;
         font-weight: 600;
-        background: transparent;
     }
     .stTabs [aria-selected="true"] {
         background: linear-gradient(135deg, #0284C7, #6366F1) !important;
         color: #FFFFFF !important;
         box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35);
     }
-
-    /* Buttons & form submit */
     .stButton > button, .stFormSubmitButton > button {
         background: linear-gradient(90deg, #0EA5E9, #6366F1);
         color: white;
         border: none;
         border-radius: 12px;
-        padding: 0.65rem 1.2rem;
+        padding: 0.6rem 1.2rem;
         font-weight: 700;
         transition: all 0.2s ease;
     }
@@ -127,8 +93,6 @@ st.markdown("""
         transform: translateY(-1px);
         box-shadow: 0 8px 20px rgba(99, 102, 241, 0.45);
     }
-
-    /* Dataframe container */
     div[data-testid="stDataFrame"] {
         border: 1px solid rgba(148, 163, 184, 0.2);
         border-radius: 12px;
@@ -137,7 +101,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# Matplotlib / Seaborn Dark Styling Helper
+# Dark theme for Matplotlib & Seaborn
 plt.rcParams.update({
     "figure.facecolor": "#0F172A",
     "axes.facecolor": "#111C33",
@@ -156,39 +120,34 @@ sns.set_theme(style="darkgrid", rc={
     "grid.color": "#1E293B",
 })
 
-PALETTE_TARGET = {0: "#38BDF8", 1: "#FB7185"}
-
-st.markdown("""
-<div class="hero-card">
-    <div class="hero-title">🫀 Heart Attack Analysis & Prediction Dashboard</div>
-    <p class="hero-sub">
-        Upload <code>heart.csv</code> di sidebar untuk eksplorasi interaktif, uji statistik,
-        perbandingan <strong>7 model Machine Learning</strong>, dan simulasi risiko pasien.
-    </p>
-</div>
-""", unsafe_allow_html=True)
+st.title("Heart Attack Analysis & Prediction Dashboard")
+st.markdown(
+    "Upload the `heart.csv` dataset in the left sidebar to explore, "
+    "run **statistical association tests**, compare **7 Machine Learning models**, and simulate **patient risk predictions**."
+)
 
 # --- SIDEBAR: UPLOAD DATASET ---
 st.sidebar.header("1. Upload Dataset")
 uploaded_file = st.sidebar.file_uploader("Upload CSV file (heart.csv)", type=["csv"])
 
 if uploaded_file is None:
-    st.info(
-        "👈 Silakan upload file `heart.csv` di sidebar untuk memulai.\n\n"
-        "Belum punya dataset-nya? Unduh di sini: "
-        "[Heart Attack Analysis & Prediction Dataset on Kaggle](https://www.kaggle.com/datasets/sonialikhan/heart-attack-analysis-and-prediction-dataset)"
-    )
+    st.info("👈 Please upload the `heart.csv` file in the sidebar to begin.\n\n"
+           "Don't have the dataset yet? You can download it here first: "
+           "[Heart Attack Analysis & Prediction Dataset on Kaggle](https://www.kaggle.com/datasets/sonialikhan/heart-attack-analysis-and-prediction-dataset)"
+           )
     st.stop()
 
+# Load data
 df = pd.read_csv(uploaded_file)
 
+# Validate required columns
 required_cols = [
     "age", "sex", "cp", "trtbps", "chol", "fbs", "restecg",
     "thalachh", "exng", "oldpeak", "slp", "caa", "thall", "output"
 ]
 missing_cols = [c for c in required_cols if c not in df.columns]
 if missing_cols:
-    st.error(f"Kolom berikut tidak ditemukan pada dataset: {missing_cols}")
+    st.error(f"The following required columns are missing from your dataset: {missing_cols}")
     st.stop()
 
 numerical_features = ["age", "trtbps", "chol", "thalachh", "oldpeak"]
@@ -199,7 +158,6 @@ st.sidebar.header("2. Modeling Settings")
 drop_duplicates = st.sidebar.checkbox("Drop duplicate rows before modeling", value=True)
 test_size = st.sidebar.slider("Test Set Proportion", 0.1, 0.4, 0.2, 0.05)
 random_state = st.sidebar.number_input("Random State", value=42, step=1)
-risk_threshold = st.sidebar.slider("Risk Decision Threshold", 0.20, 0.80, 0.50, 0.05)
 
 # --- NAVIGATION TABS ---
 tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
@@ -214,7 +172,9 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "9. Prediction Simulator"
 ])
 
+
 # TAB 1: DATA STRUCTURE & QUALITY SUMMARY
+
 with tab1:
     st.header("1. Data Structure & Quality Summary")
     st.subheader("Dataset Preview")
@@ -264,7 +224,9 @@ with tab1:
         "`caa = 4` and `thall = 0` are flagged for verification and retained in the raw dataset during EDA."
     )
 
+
 # TAB 2: TARGET VARIABLE DISTRIBUTION
+
 with tab2:
     st.header("2. Target Variable Distribution (`output`)")
     col_t1, col_t2 = st.columns([1, 2])
@@ -274,23 +236,19 @@ with tab2:
         st.dataframe(pd.DataFrame({"count": target_counts, "percentage (%)": target_percent}), use_container_width=True)
     with col_t2:
         fig, ax = plt.subplots(figsize=(7, 4.5))
-        order = sorted(df["output"].dropna().unique())
-        colors = [PALETTE_TARGET.get(int(v), "#38BDF8") for v in order]
-        sns.countplot(data=df, x="output", order=order, palette=colors, ax=ax)
-        ax.set_title("Target Class Distribution (output)", fontweight="bold")
+        sns.countplot(data=df, x="output", order=sorted(df["output"].dropna().unique()), palette=["#38BDF8", "#FB7185"], ax=ax)
+        ax.set_title("Target Class Distribution (output)")
         ax.set_xlabel("Target Class (output)")
         ax.set_ylabel("Number of Observations")
         for bar in ax.patches:
             h = bar.get_height()
-            ax.annotate(
-                f"{int(h)}",
-                (bar.get_x() + bar.get_width() / 2, h),
-                ha="center", va="bottom", xytext=(0, 5), textcoords="offset points",
-                color="#F8FAFC", fontweight="bold"
-            )
+            ax.annotate(f"{int(h)}", (bar.get_x() + bar.get_width()/2, h),
+                        ha="center", va="bottom", xytext=(0, 4), textcoords="offset points", color="#F8FAFC")
         st.pyplot(fig)
 
+
 # TAB 3: DESCRIPTIVE STATISTICS (NUMERICAL)
+
 with tab3:
     st.header("3. Descriptive Statistics for Numerical Features")
     st.subheader("Overall Descriptive Statistics")
@@ -300,23 +258,27 @@ with tab3:
     num_by_target = df.groupby("output")[numerical_features].agg(["count", "mean", "median", "std"]).round(2)
     st.dataframe(num_by_target, use_container_width=True)
 
+
 # TAB 4: NUMERICAL DISTRIBUTIONS & OUTLIERS
+
 with tab4:
     st.header("4. Numerical Feature Distributions & Outliers by Target")
     selected_num = st.selectbox("Select a numerical feature:", numerical_features)
     col_n1, col_n2 = st.columns(2)
     with col_n1:
         fig, ax = plt.subplots(figsize=(6.5, 4))
-        sns.histplot(data=df, x=selected_num, hue="output", palette=PALETTE_TARGET, kde=True, element="step", ax=ax)
-        ax.set_title(f"Histogram: {selected_num} vs output", fontweight="bold")
+        sns.histplot(data=df, x=selected_num, hue="output", palette=["#38BDF8", "#FB7185"], kde=True, element="step", ax=ax)
+        ax.set_title(f"Histogram: {selected_num} vs output")
         st.pyplot(fig)
     with col_n2:
         fig, ax = plt.subplots(figsize=(6.5, 4))
-        sns.boxplot(data=df, x="output", y=selected_num, palette=PALETTE_TARGET, ax=ax)
-        ax.set_title(f"Boxplot: {selected_num} vs output", fontweight="bold")
+        sns.boxplot(data=df, x="output", y=selected_num, palette=["#38BDF8", "#FB7185"], ax=ax)
+        ax.set_title(f"Boxplot: {selected_num} vs output")
         st.pyplot(fig)
 
+
 # TAB 5: CATEGORICAL DISTRIBUTIONS & TARGET RATE
+
 with tab5:
     st.header("5. Categorical Feature Distributions & Target Class Proportions")
     selected_cat = st.selectbox("Select a categorical feature:", categorical_features)
@@ -324,8 +286,8 @@ with tab5:
     col_c1, col_c2 = st.columns([2, 1])
     with col_c1:
         fig, ax = plt.subplots(figsize=(7, 4.2))
-        sns.countplot(data=df, x=selected_cat, hue="output", palette=PALETTE_TARGET, ax=ax)
-        ax.set_title(f"Count Distribution of {selected_cat} by output", fontweight="bold")
+        sns.countplot(data=df, x=selected_cat, hue="output", palette=["#38BDF8", "#FB7185"], ax=ax)
+        ax.set_title(f"Count Distribution of {selected_cat} by output")
         ax.set_ylabel("Count")
         st.pyplot(fig)
     with col_c2:
@@ -333,16 +295,20 @@ with tab5:
         ct_pct = (pd.crosstab(df[selected_cat], df["output"], normalize="index") * 100).round(2)
         st.dataframe(ct_pct, use_container_width=True)
 
+
 # TAB 6: CORRELATION MATRIX
+
 with tab6:
     st.header("6. Correlation Matrix (Numerical Features)")
     fig, ax = plt.subplots(figsize=(8, 5.5))
     corr = df[numerical_features + ["output"]].corr()
-    sns.heatmap(corr, annot=True, fmt=".2f", cmap="mako", center=0, linewidths=0.5, linecolor="#0F172A", ax=ax)
-    ax.set_title("Correlation Heatmap", fontweight="bold")
+    sns.heatmap(corr, annot=True, fmt=".2f", cmap="coolwarm", center=0, ax=ax)
+    ax.set_title("Correlation Heatmap")
     st.pyplot(fig)
 
+
 # TAB 7: EXPLORATORY STATISTICAL TESTS
+
 with tab7:
     st.header("7. Exploratory Statistical Association Tests")
     st.subheader("Mann-Whitney U Test (Numerical Features vs Target)")
@@ -375,7 +341,9 @@ with tab7:
         })
     st.dataframe(pd.DataFrame(chi_results), use_container_width=True)
 
+
 # MODELING PIPELINE: 7 MODELS (CACHED)
+
 @st.cache_resource
 def train_models(data, drop_dup, test_sz, seed):
     df_model = data.drop_duplicates().copy() if drop_dup else data.copy()
@@ -440,56 +408,59 @@ def train_models(data, drop_dup, test_sz, seed):
             scoring=["accuracy", "precision", "recall", "f1", "roc_auc"]
         )
         pipe.fit(X_train, y_train)
+        y_pred = pipe.predict(X_test)
         y_proba = pipe.predict_proba(X_test)[:, 1]
 
         results[name] = {
             "model": pipe,
             "cv_roc_auc": cv_scores["test_roc_auc"].mean(),
-            "y_proba": y_proba,
+            "accuracy": accuracy_score(y_test, y_pred),
+            "precision": precision_score(y_test, y_pred),
+            "recall": recall_score(y_test, y_pred),
+            "f1": f1_score(y_test, y_pred),
             "roc_auc": roc_auc_score(y_test, y_proba),
+            "y_pred": y_pred,
+            "y_proba": y_proba
         }
     return results, X_train, X_test, y_train, y_test
 
 results, X_train, X_test, y_train, y_test = train_models(df, drop_duplicates, test_size, random_state)
 
+
 # TAB 8: MODELING & EVALUATION (7 MODELS)
+
 with tab8:
     st.header("8. Model Training & Performance Evaluation (7 Models)")
-    st.caption(f"Evaluasi menggunakan threshold aktif: **{risk_threshold:.2f}** (bisa digeser di sidebar).")
-
-    metrics_rows = {}
-    for name, res in results.items():
-        y_pred_t = (res["y_proba"] >= risk_threshold).astype(int)
-        metrics_rows[name] = {
+    st.subheader("Model Comparison (Test Set & 5-Fold Stratified CV)")
+    metrics_df = pd.DataFrame({
+        name: {
             "CV ROC-AUC (5-Fold)": round(res["cv_roc_auc"], 4),
-            "Test Accuracy": round(accuracy_score(y_test, y_pred_t), 4),
-            "Test Precision": round(precision_score(y_test, y_pred_t, zero_division=0), 4),
-            "Test Recall": round(recall_score(y_test, y_pred_t, zero_division=0), 4),
-            "Test F1-Score": round(f1_score(y_test, y_pred_t, zero_division=0), 4),
+            "Test Accuracy": round(res["accuracy"], 4),
+            "Test Precision": round(res["precision"], 4),
+            "Test Recall": round(res["recall"], 4),
+            "Test F1-Score": round(res["f1"], 4),
             "Test ROC-AUC": round(res["roc_auc"], 4),
         }
-
-    metrics_df = pd.DataFrame(metrics_rows).T.sort_values(by="Test ROC-AUC", ascending=False)
-    st.dataframe(metrics_df.style.background_gradient(cmap="YlGnBu", axis=0), use_container_width=True)
+        for name, res in results.items()
+    }).T.sort_values(by="Test ROC-AUC", ascending=False)
+    st.dataframe(metrics_df, use_container_width=True)
 
     selected_model_name = st.selectbox("Select a model for detailed diagnostics:", list(results.keys()))
     res = results[selected_model_name]
-    y_pred_selected = (res["y_proba"] >= risk_threshold).astype(int)
 
     col_m1, col_m2 = st.columns(2)
     with col_m1:
         fig, ax = plt.subplots(figsize=(5, 4))
-        cm = confusion_matrix(y_test, y_pred_selected)
+        cm = confusion_matrix(y_test, res["y_pred"])
         disp = ConfusionMatrixDisplay(confusion_matrix=cm)
         disp.plot(ax=ax, cmap="Blues", colorbar=False)
-        ax.set_title(f"Confusion Matrix - {selected_model_name}", fontweight="bold")
+        ax.set_title(f"Confusion Matrix - {selected_model_name}")
         st.pyplot(fig)
 
     with col_m2:
         fig, ax = plt.subplots(figsize=(5, 4))
-        RocCurveDisplay.from_predictions(y_test, res["y_proba"], name=selected_model_name, color="#38BDF8", ax=ax)
-        ax.plot([0, 1], [0, 1], linestyle="--", color="#64748B", linewidth=1)
-        ax.set_title(f"ROC Curve - {selected_model_name}", fontweight="bold")
+        RocCurveDisplay.from_estimator(res["model"], X_test, y_test, ax=ax, color="#38BDF8")
+        ax.set_title(f"ROC Curve - {selected_model_name}")
         st.pyplot(fig)
 
     st.subheader(f"Permutation Feature Importance ({selected_model_name})")
@@ -504,10 +475,12 @@ with tab8:
 
     fig, ax = plt.subplots(figsize=(8, 4))
     sns.barplot(data=imp_df, x="Importance Mean", y="Feature", color="#22D3EE", ax=ax)
-    ax.set_title("Permutation Importance (ROC-AUC)", fontweight="bold")
+    ax.set_title("Permutation Importance (ROC-AUC)")
     st.pyplot(fig)
 
+
 # TAB 9: INTERACTIVE PREDICTION SIMULATOR
+
 with tab9:
     st.header("9. Interactive Heart Attack Risk Simulator")
     pred_model_name = st.selectbox("Select Primary Model:", list(results.keys()), key="pred_model")
@@ -541,17 +514,17 @@ with tab9:
             "oldpeak": oldpeak, "slp": slp, "caa": caa, "thall": thall
         }])
 
-        prob = float(active_model.predict_proba(input_df)[0][1])
-        pred = int(prob >= risk_threshold)
+        # Primary selected model result
+        prob = active_model.predict_proba(input_df)[0][1]
+        pred = active_model.predict(input_df)[0]
 
         st.subheader(f"Primary Model Result: {pred_model_name}")
-        st.progress(min(max(prob, 0.0), 1.0), text=f"Estimated Risk Probability: {prob*100:.2f}% (Threshold: {risk_threshold*100:.0f}%)")
-
         if pred == 1:
             st.error(f"**Prediction: High Risk (Output = 1)** — Estimated Probability: **{prob*100:.2f}%**")
         else:
             st.success(f"**Prediction: Low Risk (Output = 0)** — Estimated Probability: **{prob*100:.2f}%**")
 
+        # Comparison across all 7 models
         st.divider()
         st.subheader("All 7 Models Prediction Comparison")
         all_preds = []
@@ -559,8 +532,8 @@ with tab9:
 
         for name, res in results.items():
             m = res["model"]
-            p = float(m.predict_proba(input_df)[0][1])
-            cls = int(p >= risk_threshold)
+            p = m.predict_proba(input_df)[0][1]
+            cls = int(m.predict(input_df)[0])
             if cls == 1:
                 high_risk_votes += 1
             all_preds.append({
@@ -571,22 +544,9 @@ with tab9:
             })
 
         pred_summary_df = pd.DataFrame(all_preds).sort_values(by="High Risk Probability (%)", ascending=False)
-
-        col_p1, col_p2 = st.columns([1.2, 1])
-        with col_p1:
-            st.dataframe(pred_summary_df, use_container_width=True)
-        with col_p2:
-            fig, ax = plt.subplots(figsize=(6, 3.8))
-            bar_colors = ["#FB7185" if v >= risk_threshold * 100 else "#38BDF8" for v in pred_summary_df["High Risk Probability (%)"]]
-            ax.barh(pred_summary_df["Model"], pred_summary_df["High Risk Probability (%)"], color=bar_colors)
-            ax.axvline(risk_threshold * 100, color="#FACC15", linestyle="--", linewidth=1.5, label="Threshold")
-            ax.invert_yaxis()
-            ax.set_xlabel("Probability (%)")
-            ax.set_title("Risk Probability Across 7 Models", fontweight="bold")
-            ax.legend()
-            st.pyplot(fig)
+        st.dataframe(pred_summary_df, use_container_width=True)
 
         st.info(
             f"**Ensemble Consensus:** **{high_risk_votes} out of {len(results)} models** "
-            f"predict **High Risk (Output = 1)** at threshold **{risk_threshold:.2f}**."
+            f"predict **High Risk (Output = 1)** for this patient profile."
         )
