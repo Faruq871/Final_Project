@@ -28,60 +28,60 @@ from sklearn.metrics import (
 # Page Configuration
 st.set_page_config(
     page_title="Heart Attack Analysis & Prediction",
-    page_icon="🫀",
     layout="wide"
 )
 
-# --- CUSTOM INTERACTIVE UI STYLING ---
+# --- CUSTOM INTERACTIVE LIGHT COLORFUL THEME ---
 st.markdown("""
 <style>
     .stApp {
-        background: radial-gradient(circle at top left, #132238 0%, #0B1120 45%, #070B14 100%);
-        color: #F1F5F9;
+        background: linear-gradient(135deg, #EEF2FF 0%, #E0F2FE 50%, #F0FDFA 100%);
+        color: #1E293B;
     }
     section[data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #0F172A 0%, #111C33 100%);
-        border-right: 1px solid rgba(56, 189, 248, 0.2);
+        background: linear-gradient(180deg, #DBEAFE 0%, #E0E7FF 100%);
+        border-right: 1px solid #BFDBFE;
     }
     h1 {
-        background: linear-gradient(90deg, #38BDF8, #A78BFA, #FB7185);
+        background: linear-gradient(90deg, #1D4ED8, #7C3AED, #E11D48);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
         font-weight: 800 !important;
     }
     div[data-testid="stMetric"] {
-        background: rgba(30, 41, 59, 0.72);
-        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid #BFDBFE;
         border-radius: 14px;
         padding: 14px 18px;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
-        transition: transform 0.18s ease, border-color 0.18s ease;
+        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
     div[data-testid="stMetric"]:hover {
-        transform: translateY(-2px);
-        border-color: #38BDF8;
+        transform: translateY(-3px);
+        border-color: #2563EB;
+        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.16);
     }
     .stTabs [data-baseweb="tab-list"] {
         gap: 6px;
-        background: rgba(15, 23, 42, 0.75);
+        background: rgba(255, 255, 255, 0.75);
         padding: 8px;
         border-radius: 14px;
-        border: 1px solid rgba(148, 163, 184, 0.16);
+        border: 1px solid #BFDBFE;
         flex-wrap: wrap;
     }
     .stTabs [data-baseweb="tab"] {
         border-radius: 10px;
         padding: 8px 14px;
-        color: #CBD5E1;
+        color: #334155;
         font-weight: 600;
     }
     .stTabs [aria-selected="true"] {
-        background: linear-gradient(135deg, #0284C7, #6366F1) !important;
+        background: linear-gradient(135deg, #2563EB, #7C3AED) !important;
         color: #FFFFFF !important;
-        box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35);
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
     }
     .stButton > button, .stFormSubmitButton > button {
-        background: linear-gradient(90deg, #0EA5E9, #6366F1);
+        background: linear-gradient(90deg, #2563EB, #7C3AED);
         color: white;
         border: none;
         border-radius: 12px;
@@ -90,34 +90,21 @@ st.markdown("""
         transition: all 0.2s ease;
     }
     .stButton > button:hover, .stFormSubmitButton > button:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 8px 20px rgba(99, 102, 241, 0.45);
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(124, 58, 237, 0.35);
     }
     div[data-testid="stDataFrame"] {
-        border: 1px solid rgba(148, 163, 184, 0.2);
+        border: 1px solid #BFDBFE;
         border-radius: 12px;
         overflow: hidden;
+        background: rgba(255, 255, 255, 0.9);
     }
 </style>
 """, unsafe_allow_html=True)
 
-# Dark theme for Matplotlib & Seaborn
-plt.rcParams.update({
-    "figure.facecolor": "#0F172A",
-    "axes.facecolor": "#111C33",
-    "axes.edgecolor": "#334155",
-    "axes.labelcolor": "#E2E8F0",
-    "xtick.color": "#CBD5E1",
-    "ytick.color": "#CBD5E1",
-    "text.color": "#F8FAFC",
-    "grid.color": "#1E293B",
-    "legend.facecolor": "#0F172A",
-    "legend.edgecolor": "#334155",
-})
-sns.set_theme(style="darkgrid", rc={
-    "axes.facecolor": "#111C33",
-    "figure.facecolor": "#0F172A",
-    "grid.color": "#1E293B",
+sns.set_theme(style="whitegrid", rc={
+    "figure.facecolor": "#F8FAFC",
+    "axes.facecolor": "#FFFFFF",
 })
 
 st.title("Heart Attack Analysis & Prediction Dashboard")
@@ -236,14 +223,14 @@ with tab2:
         st.dataframe(pd.DataFrame({"count": target_counts, "percentage (%)": target_percent}), use_container_width=True)
     with col_t2:
         fig, ax = plt.subplots(figsize=(7, 4.5))
-        sns.countplot(data=df, x="output", order=sorted(df["output"].dropna().unique()), palette=["#38BDF8", "#FB7185"], ax=ax)
+        sns.countplot(data=df, x="output", hue="output", order=sorted(df["output"].dropna().unique()), palette=["#2563EB", "#E11D48"], legend=False, ax=ax)
         ax.set_title("Target Class Distribution (output)")
         ax.set_xlabel("Target Class (output)")
         ax.set_ylabel("Number of Observations")
         for bar in ax.patches:
             h = bar.get_height()
             ax.annotate(f"{int(h)}", (bar.get_x() + bar.get_width()/2, h),
-                        ha="center", va="bottom", xytext=(0, 4), textcoords="offset points", color="#F8FAFC")
+                        ha="center", va="bottom", xytext=(0, 4), textcoords="offset points")
         st.pyplot(fig)
 
 
@@ -267,12 +254,12 @@ with tab4:
     col_n1, col_n2 = st.columns(2)
     with col_n1:
         fig, ax = plt.subplots(figsize=(6.5, 4))
-        sns.histplot(data=df, x=selected_num, hue="output", palette=["#38BDF8", "#FB7185"], kde=True, element="step", ax=ax)
+        sns.histplot(data=df, x=selected_num, hue="output", palette=["#2563EB", "#E11D48"], kde=True, element="step", ax=ax)
         ax.set_title(f"Histogram: {selected_num} vs output")
         st.pyplot(fig)
     with col_n2:
         fig, ax = plt.subplots(figsize=(6.5, 4))
-        sns.boxplot(data=df, x="output", y=selected_num, palette=["#38BDF8", "#FB7185"], ax=ax)
+        sns.boxplot(data=df, x="output", y=selected_num, hue="output", palette=["#2563EB", "#E11D48"], legend=False, ax=ax)
         ax.set_title(f"Boxplot: {selected_num} vs output")
         st.pyplot(fig)
 
@@ -286,7 +273,7 @@ with tab5:
     col_c1, col_c2 = st.columns([2, 1])
     with col_c1:
         fig, ax = plt.subplots(figsize=(7, 4.2))
-        sns.countplot(data=df, x=selected_cat, hue="output", palette=["#38BDF8", "#FB7185"], ax=ax)
+        sns.countplot(data=df, x=selected_cat, hue="output", palette=["#2563EB", "#E11D48"], ax=ax)
         ax.set_title(f"Count Distribution of {selected_cat} by output")
         ax.set_ylabel("Count")
         st.pyplot(fig)
@@ -459,7 +446,7 @@ with tab8:
 
     with col_m2:
         fig, ax = plt.subplots(figsize=(5, 4))
-        RocCurveDisplay.from_estimator(res["model"], X_test, y_test, ax=ax, color="#38BDF8")
+        RocCurveDisplay.from_estimator(res["model"], X_test, y_test, ax=ax)
         ax.set_title(f"ROC Curve - {selected_model_name}")
         st.pyplot(fig)
 
@@ -474,7 +461,7 @@ with tab8:
     }).sort_values(by="Importance Mean", ascending=False)
 
     fig, ax = plt.subplots(figsize=(8, 4))
-    sns.barplot(data=imp_df, x="Importance Mean", y="Feature", color="#22D3EE", ax=ax)
+    sns.barplot(data=imp_df, x="Importance Mean", y="Feature", color="#2563EB", ax=ax)
     ax.set_title("Permutation Importance (ROC-AUC)")
     st.pyplot(fig)
 
