@@ -1,465 +1,378 @@
-import streamlit as st
+import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
+import streamlit as st
 
-from scipy.stats import chi2_contingency, mannwhitneyu
-from sklearn.model_selection import train_test_split, StratifiedKFold, cross_validate
 from sklearn.compose import ColumnTransformer
-from sklearn.pipeline import Pipeline
-from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler, OneHotEncoder
-
-# 7 Classification Models
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.svm import SVC
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.naive_bayes import GaussianNB
-
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance
-from sklearn.metrics import (
-    accuracy_score, precision_score, recall_score, f1_score,
-    roc_auc_score, confusion_matrix, ConfusionMatrixDisplay, RocCurveDisplay
-)
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder
 
-# Page Configuration
 st.set_page_config(
-    page_title="Heart Attack Analysis & Prediction",
-    layout="wide"
+    page_title="Tourist Attraction Analysis & Recommendation",
+    page_icon="🌴",
+    layout="wide",
 )
 
 sns.set_theme(style="whitegrid")
 
-st.title("Heart Attack Analysis & Prediction Dashboard")
-st.markdown(
-    "Upload the `heart.csv` dataset in the left sidebar to explore, "
-    "run **statistical association tests**, compare **7 Machine Learning models**, and simulate **patient risk predictions**."
-)
+CITY_KEYWORDS = {
+    "Bali": ["Ubud", "Kuta", "Seminyak", "Nusa Dua", "Sanur", "Pecatu", "Tegalalang", "Tabanan"],
+    "Malang": ["Malang", "Pakis", "Jodipan", "Sumbermanjing Wetan", "Lumajang"],
+    "Yogyakarta": ["Yogyakarta", "Sleman", "Kulon Progo", "Semanu", "Jl. Boyong Taman Wisata", "Jl. Taman, 55133"],
+}
 
-# --- SIDEBAR: UPLOAD DATASET ---
-st.sidebar.header("1. Upload Dataset")
-uploaded_file = st.sidebar.file_uploader("Upload CSV file (heart.csv)", type=["csv"])
-
-if uploaded_file is None:
-    st.info("👈 Please upload the `heart.csv` file in the sidebar to begin.\n\n"
-           "Don't have the dataset yet? You can download it here first: "
-           "[Heart Attack Analysis & Prediction Dataset on Kaggle](https://www.kaggle.com/datasets/sonialikhan/heart-attack-analysis-and-prediction-dataset)"
-           )
-    st.stop()
-
-# Load data
-df = pd.read_csv(uploaded_file)
-
-# Validate required columns
-required_cols = [
-    "age", "sex", "cp", "trtbps", "chol", "fbs", "restecg",
-    "thalachh", "exng", "oldpeak", "slp", "caa", "thall", "output"
-]
-missing_cols = [c for c in required_cols if c not in df.columns]
-if missing_cols:
-    st.error(f"The following required columns are missing from your dataset: {missing_cols}")
-    st.stop()
-
-numerical_features = ["age", "trtbps", "chol", "thalachh", "oldpeak"]
-categorical_features = ["sex", "cp", "fbs", "restecg", "exng", "slp", "caa", "thall"]
-
-# --- SIDEBAR: PREPROCESSING & MODELING OPTIONS ---
-st.sidebar.header("2. Modeling Settings")
-drop_duplicates = st.sidebar.checkbox("Drop duplicate rows before modeling", value=True)
-test_size = st.sidebar.slider("Test Set Proportion", 0.1, 0.4, 0.2, 0.05)
-random_state = st.sidebar.number_input("Random State", value=42, step=1)
-
-# --- NAVIGATION TABS ---
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
-    "1. Data Quality",
-    "2. Target Distribution",
-    "3. Descriptive Stats",
-    "4. Numerical EDA",
-    "5. Categorical EDA",
-    "6. Correlation Matrix",
-    "7. Statistical Tests",
-    "8. Modeling & Evaluation (7 Models)",
-    "9. Prediction Simulator"
-])
+NUM_FEATURES = ["VisitYear", "VisitMonth"]
+CAT_FEATURES = ["VisitMode", "CityName", "AttractionType"]
+FEATURES = NUM_FEATURES + CAT_FEATURES
 
 
-# TAB 1: DATA STRUCTURE & QUALITY SUMMARY
-
-with tab1:
-    st.header("1. Data Structure & Quality Summary")
-    st.subheader("Dataset Preview")
-    st.dataframe(df.head(10), use_container_width=True)
-
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Number of Rows", df.shape[0])
-    col2.metric("Number of Columns", df.shape[1])
-    col3.metric("Total Missing Values", int(df.isna().sum().sum()))
-    col4.metric("Duplicate Rows", int(df.duplicated().sum()))
-
-    st.subheader("Data Types, Missing Values & Uniqueness")
-    quality_summary = pd.DataFrame({
-        "dtype": df.dtypes.astype(str),
-        "missing_count": df.isna().sum(),
-        "missing_percent (%)": (df.isna().mean() * 100).round(2),
-        "unique_values": df.nunique(dropna=True)
-    })
-    st.dataframe(quality_summary, use_container_width=True)
-
-    st.subheader("Categorical Domain Validation & Special Codes")
-    expected_categories = {
-        "sex": [0, 1], "cp": [0, 1, 2, 3], "fbs": [0, 1],
-        "restecg": [0, 1, 2], "exng": [0, 1], "slp": [0, 1, 2],
-        "caa": [0, 1, 2, 3], "thall": [1, 2, 3], "output": [0, 1]
-    }
-    category_check = []
-    for col, expected in expected_categories.items():
-        observed = sorted(df[col].dropna().unique().tolist())
-        unexpected = sorted(set(observed) - set(expected))
-        category_check.append({
-            "feature": col,
-            "observed_values": str(observed),
-            "expected_values": str(expected),
-            "values_to_review": str(unexpected)
-        })
-    st.dataframe(pd.DataFrame(category_check), use_container_width=True)
-
-    special_code_summary = pd.DataFrame({
-        "feature": ["caa", "thall"],
-        "code_to_review": [4, 0],
-        "frequency": [int((df["caa"] == 4).sum()), int((df["thall"] == 0).sum())]
-    })
-    st.dataframe(special_code_summary, use_container_width=True)
-    st.caption(
-        "Note: Explicit missing values and special codes are distinct. "
-        "`caa = 4` and `thall = 0` are flagged for verification and retained in the raw dataset during EDA."
-    )
+def map_city(address: object) -> str:
+    addr = str(address).lower()
+    for city, keywords in CITY_KEYWORDS.items():
+        if any(k.lower() in addr for k in keywords):
+            return city
+    return "Unknown"
 
 
-# TAB 2: TARGET VARIABLE DISTRIBUTION
+@st.cache_data
+def load_data(uploaded_file=None) -> pd.DataFrame:
+    if uploaded_file is not None:
+        df = pd.read_excel(uploaded_file)
+    else:
+        default_path = os.path.join("data", "Clean_Dataset.xlsx")
+        if not os.path.exists(default_path):
+            raise FileNotFoundError(
+                "Clean_Dataset.xlsx was not found in 'data/'. Please upload the file from the sidebar."
+            )
+        df = pd.read_excel(default_path)
 
-with tab2:
-    st.header("2. Target Variable Distribution (`output`)")
-    col_t1, col_t2 = st.columns([1, 2])
-    with col_t1:
-        target_counts = df["output"].value_counts().sort_index()
-        target_percent = (df["output"].value_counts(normalize=True).sort_index() * 100).round(2)
-        st.dataframe(pd.DataFrame({"count": target_counts, "percentage (%)": target_percent}), use_container_width=True)
-    with col_t2:
-        fig, ax = plt.subplots(figsize=(7, 4.5))
-        sns.countplot(data=df, x="output", order=sorted(df["output"].dropna().unique()), color="steelblue", ax=ax)
-        ax.set_title("Target Class Distribution (output)")
-        ax.set_xlabel("Target Class (output)")
-        ax.set_ylabel("Number of Observations")
-        for bar in ax.patches:
-            h = bar.get_height()
-            ax.annotate(f"{int(h)}", (bar.get_x() + bar.get_width()/2, h),
-                        ha="center", va="bottom", xytext=(0, 4), textcoords="offset points")
-        st.pyplot(fig)
+    if "CityName" not in df.columns and "AttractionAddress" in df.columns:
+        df["CityName"] = df["AttractionAddress"].apply(map_city)
 
+    for col in ["VisitYear", "VisitMonth", "Rating"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
 
-# TAB 3: DESCRIPTIVE STATISTICS (NUMERICAL)
+    df = df.dropna(subset=["VisitYear", "VisitMonth", "Rating", "VisitMode", "AttractionType", "CityName"])
+    df[["VisitYear", "VisitMonth", "Rating"]] = df[["VisitYear", "VisitMonth", "Rating"]].astype(int)
+    return df
 
-with tab3:
-    st.header("3. Descriptive Statistics for Numerical Features")
-    st.subheader("Overall Descriptive Statistics")
-    st.dataframe(df[numerical_features].describe().T.round(2), use_container_width=True)
-
-    st.subheader("Descriptive Statistics Grouped by Target (`output`)")
-    num_by_target = df.groupby("output")[numerical_features].agg(["count", "mean", "median", "std"]).round(2)
-    st.dataframe(num_by_target, use_container_width=True)
-
-
-# TAB 4: NUMERICAL DISTRIBUTIONS & OUTLIERS
-
-with tab4:
-    st.header("4. Numerical Feature Distributions & Outliers by Target")
-    selected_num = st.selectbox("Select a numerical feature:", numerical_features)
-    col_n1, col_n2 = st.columns(2)
-    with col_n1:
-        fig, ax = plt.subplots(figsize=(6.5, 4))
-        sns.histplot(data=df, x=selected_num, hue="output", kde=True, element="step", ax=ax)
-        ax.set_title(f"Histogram: {selected_num} vs output")
-        st.pyplot(fig)
-    with col_n2:
-        fig, ax = plt.subplots(figsize=(6.5, 4))
-        sns.boxplot(data=df, x="output", y=selected_num, ax=ax)
-        ax.set_title(f"Boxplot: {selected_num} vs output")
-        st.pyplot(fig)
-
-
-# TAB 5: CATEGORICAL DISTRIBUTIONS & TARGET RATE
-
-with tab5:
-    st.header("5. Categorical Feature Distributions & Target Class Proportions")
-    selected_cat = st.selectbox("Select a categorical feature:", categorical_features)
-
-    col_c1, col_c2 = st.columns([2, 1])
-    with col_c1:
-        fig, ax = plt.subplots(figsize=(7, 4.2))
-        sns.countplot(data=df, x=selected_cat, hue="output", ax=ax)
-        ax.set_title(f"Count Distribution of {selected_cat} by output")
-        ax.set_ylabel("Count")
-        st.pyplot(fig)
-    with col_c2:
-        st.subheader("Cross-Tabulation (%)")
-        ct_pct = (pd.crosstab(df[selected_cat], df["output"], normalize="index") * 100).round(2)
-        st.dataframe(ct_pct, use_container_width=True)
-
-
-# TAB 6: CORRELATION MATRIX
-
-with tab6:
-    st.header("6. Correlation Matrix (Numerical Features)")
-    fig, ax = plt.subplots(figsize=(8, 5.5))
-    corr = df[numerical_features + ["output"]].corr()
-    sns.heatmap(corr, annot=True, fmt=".2f", cmap="coolwarm", center=0, ax=ax)
-    ax.set_title("Correlation Heatmap")
-    st.pyplot(fig)
-
-
-# TAB 7: EXPLORATORY STATISTICAL TESTS
-
-with tab7:
-    st.header("7. Exploratory Statistical Association Tests")
-    st.subheader("Mann-Whitney U Test (Numerical Features vs Target)")
-    mw_results = []
-    for col in numerical_features:
-        g0 = df[df["output"] == 0][col].dropna()
-        g1 = df[df["output"] == 1][col].dropna()
-        stat, p_val = mannwhitneyu(g0, g1, alternative="two-sided")
-        mw_results.append({
-            "Feature": col,
-            "Median (output=0)": round(g0.median(), 2),
-            "Median (output=1)": round(g1.median(), 2),
-            "U Statistic": round(stat, 2),
-            "p-value": round(p_val, 5),
-            "Significant (α=0.05)": "Yes" if p_val < 0.05 else "No"
-        })
-    st.dataframe(pd.DataFrame(mw_results), use_container_width=True)
-
-    st.subheader("Chi-Square Test of Independence (Categorical Features vs Target)")
-    chi_results = []
-    for col in categorical_features:
-        ct = pd.crosstab(df[col], df["output"])
-        chi2, p_val, dof, _ = chi2_contingency(ct)
-        chi_results.append({
-            "Feature": col,
-            "Chi-Square": round(chi2, 2),
-            "DoF": dof,
-            "p-value": round(p_val, 5),
-            "Significant (α=0.05)": "Yes" if p_val < 0.05 else "No"
-        })
-    st.dataframe(pd.DataFrame(chi_results), use_container_width=True)
-
-
-# MODELING PIPELINE: 7 MODELS (CACHED)
 
 @st.cache_resource
-def train_models(data, drop_dup, test_sz, seed):
-    df_model = data.drop_duplicates().copy() if drop_dup else data.copy()
-    X = df_model.drop(columns=["output"])
-    y = df_model["output"]
+def train_models(df: pd.DataFrame):
+    X = df[FEATURES]
+    y = df["Rating"]
 
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=test_sz, stratify=y, random_state=seed
+        X, y, test_size=0.2, random_state=1
     )
 
-    num_transformer = Pipeline(steps=[
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler())
-    ])
-    cat_transformer = Pipeline(steps=[
-        ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False))
-    ])
+    preprocessor = ColumnTransformer(
+        [("cat", OneHotEncoder(handle_unknown="ignore"), CAT_FEATURES)],
+        remainder="passthrough",
+    )
 
-    preprocessor = ColumnTransformer(transformers=[
-        ("num", num_transformer, numerical_features),
-        ("cat", cat_transformer, categorical_features)
-    ])
+    baseline = DummyRegressor(strategy="mean")
+    baseline.fit(X_train, y_train)
+    baseline_pred = baseline.predict(X_test)
 
-    models = {
-        "Logistic Regression": Pipeline(steps=[
-            ("preprocessor", preprocessor),
-            ("classifier", LogisticRegression(max_iter=1000, random_state=seed))
-        ]),
-        "Random Forest": Pipeline(steps=[
-            ("preprocessor", preprocessor),
-            ("classifier", RandomForestClassifier(n_estimators=200, random_state=seed))
-        ]),
-        "Decision Tree": Pipeline(steps=[
-            ("preprocessor", preprocessor),
-            ("classifier", DecisionTreeClassifier(random_state=seed))
-        ]),
-        "Support Vector Machine (SVM)": Pipeline(steps=[
-            ("preprocessor", preprocessor),
-            ("classifier", SVC(probability=True, random_state=seed))
-        ]),
-        "K-Nearest Neighbors (KNN)": Pipeline(steps=[
-            ("preprocessor", preprocessor),
-            ("classifier", KNeighborsClassifier(n_neighbors=5))
-        ]),
-        "Gaussian Naive Bayes": Pipeline(steps=[
-            ("preprocessor", preprocessor),
-            ("classifier", GaussianNB())
-        ]),
-        "Gradient Boosting": Pipeline(steps=[
-            ("preprocessor", preprocessor),
-            ("classifier", GradientBoostingClassifier(random_state=seed))
-        ])
-    }
+    rf_pipe = Pipeline(
+        [
+            ("prep", preprocessor),
+            (
+                "model",
+                RandomForestRegressor(
+                    n_estimators=200,
+                    min_samples_leaf=20,
+                    random_state=1,
+                    n_jobs=-1,
+                ),
+            ),
+        ]
+    )
+    rf_pipe.fit(X_train, y_train)
+    rf_pred = rf_pipe.predict(X_test)
 
-    results = {}
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+    metrics_df = pd.DataFrame(
+        [
+            {
+                "Model": "Baseline (mean)",
+                "MAE": mean_absolute_error(y_test, baseline_pred),
+                "RMSE": np.sqrt(mean_squared_error(y_test, baseline_pred)),
+                "R2": r2_score(y_test, baseline_pred),
+            },
+            {
+                "Model": "Random Forest",
+                "MAE": mean_absolute_error(y_test, rf_pred),
+                "RMSE": np.sqrt(mean_squared_error(y_test, rf_pred)),
+                "R2": r2_score(y_test, rf_pred),
+            },
+        ]
+    ).round(4)
 
-    for name, pipe in models.items():
-        cv_scores = cross_validate(
-            pipe, X_train, y_train, cv=cv,
-            scoring=["accuracy", "precision", "recall", "f1", "roc_auc"]
-        )
-        pipe.fit(X_train, y_train)
-        y_pred = pipe.predict(X_test)
-        y_proba = pipe.predict_proba(X_test)[:, 1]
-
-        results[name] = {
-            "model": pipe,
-            "cv_roc_auc": cv_scores["test_roc_auc"].mean(),
-            "accuracy": accuracy_score(y_test, y_pred),
-            "precision": precision_score(y_test, y_pred),
-            "recall": recall_score(y_test, y_pred),
-            "f1": f1_score(y_test, y_pred),
-            "roc_auc": roc_auc_score(y_test, y_proba),
-            "y_pred": y_pred,
-            "y_proba": y_proba
-        }
-    return results, X_train, X_test, y_train, y_test
-
-results, X_train, X_test, y_train, y_test = train_models(df, drop_duplicates, test_size, random_state)
-
-
-# TAB 8: MODELING & EVALUATION (7 MODELS)
-
-with tab8:
-    st.header("8. Model Training & Performance Evaluation (7 Models)")
-    st.subheader("Model Comparison (Test Set & 5-Fold Stratified CV)")
-    metrics_df = pd.DataFrame({
-        name: {
-            "CV ROC-AUC (5-Fold)": round(res["cv_roc_auc"], 4),
-            "Test Accuracy": round(res["accuracy"], 4),
-            "Test Precision": round(res["precision"], 4),
-            "Test Recall": round(res["recall"], 4),
-            "Test F1-Score": round(res["f1"], 4),
-            "Test ROC-AUC": round(res["roc_auc"], 4),
-        }
-        for name, res in results.items()
-    }).T.sort_values(by="Test ROC-AUC", ascending=False)
-    st.dataframe(metrics_df, use_container_width=True)
-
-    selected_model_name = st.selectbox("Select a model for detailed diagnostics:", list(results.keys()))
-    res = results[selected_model_name]
-
-    col_m1, col_m2 = st.columns(2)
-    with col_m1:
-        fig, ax = plt.subplots(figsize=(5, 4))
-        cm = confusion_matrix(y_test, res["y_pred"])
-        disp = ConfusionMatrixDisplay(confusion_matrix=cm)
-        disp.plot(ax=ax, cmap="Blues", colorbar=False)
-        ax.set_title(f"Confusion Matrix - {selected_model_name}")
-        st.pyplot(fig)
-
-    with col_m2:
-        fig, ax = plt.subplots(figsize=(5, 4))
-        RocCurveDisplay.from_estimator(res["model"], X_test, y_test, ax=ax)
-        ax.set_title(f"ROC Curve - {selected_model_name}")
-        st.pyplot(fig)
-
-    st.subheader(f"Permutation Feature Importance ({selected_model_name})")
     perm = permutation_importance(
-        res["model"], X_test, y_test, n_repeats=10,
-        random_state=random_state, scoring="roc_auc"
+        rf_pipe,
+        X_test,
+        y_test,
+        n_repeats=10,
+        scoring="neg_root_mean_squared_error",
+        random_state=1,
     )
-    imp_df = pd.DataFrame({
-        "Feature": X_test.columns,
-        "Importance Mean": perm.importances_mean
-    }).sort_values(by="Importance Mean", ascending=False)
+    feat_imp_df = (
+        pd.DataFrame(
+            {
+                "Feature": FEATURES,
+                "Importance": perm.importances_mean,
+                "Std": perm.importances_std,
+            }
+        )
+        .sort_values("Importance", ascending=False)
+        .reset_index(drop=True)
+    )
 
-    fig, ax = plt.subplots(figsize=(8, 4))
-    sns.barplot(data=imp_df, x="Importance Mean", y="Feature", color="teal", ax=ax)
-    ax.set_title("Permutation Importance (ROC-AUC)")
+    return rf_pipe, metrics_df, feat_imp_df
+
+
+def recommend_attractions(
+    df: pd.DataFrame,
+    model_pipe: Pipeline,
+    city: str,
+    month: int,
+    year: int,
+    visit_mode: str,
+    crowd_pref: str,
+    top_n: int = 5,
+) -> pd.DataFrame:
+    city_df = df[df["CityName"] == city]
+    if city_df.empty:
+        return pd.DataFrame()
+
+    catalog = (
+        city_df.groupby(["Attraction", "AttractionType"], as_index=False)
+        .agg(
+            Historical_Visits=("TransactionId", "count") if "TransactionId" in city_df.columns else ("Rating", "count"),
+            Avg_Historical_Rating=("Rating", "mean"),
+        )
+    )
+
+    # Relative crowd score within the selected city
+    max_visits = catalog["Historical_Visits"].max()
+    catalog["Crowd_Index"] = catalog["Historical_Visits"] / max_visits if max_visits > 0 else 0.0
+
+    candidate_X = pd.DataFrame(
+        {
+            "VisitYear": year,
+            "VisitMonth": month,
+            "VisitMode": visit_mode,
+            "CityName": city,
+            "AttractionType": catalog["AttractionType"],
+        }
+    )
+    catalog["Predicted_Rating"] = model_pipe.predict(candidate_X)
+
+    # Crowd preference adjustment (soft ranking score)
+    if crowd_pref == "Quiet / Off-peak":
+        catalog["Recommendation_Score"] = catalog["Predicted_Rating"] - 0.35 * catalog["Crowd_Index"]
+    elif crowd_pref == "Popular / Bustling":
+        catalog["Recommendation_Score"] = catalog["Predicted_Rating"] + 0.35 * catalog["Crowd_Index"]
+    else:
+        catalog["Recommendation_Score"] = catalog["Predicted_Rating"]
+
+    catalog["Crowd_Level"] = pd.cut(
+        catalog["Crowd_Index"],
+        bins=[-0.01, 0.33, 0.66, 1.01],
+        labels=["Low", "Moderate", "High"],
+    )
+
+    return (
+        catalog.sort_values(["Recommendation_Score", "Predicted_Rating"], ascending=False)
+        .head(top_n)
+        .round({"Avg_Historical_Rating": 2, "Predicted_Rating": 3, "Recommendation_Score": 3})
+    )
+
+
+# --- Header ---
+st.title("Tourist Attraction Analysis & Recommendation")
+st.caption("Exploring visitor ratings and recommending attractions across Bali, Malang, and Yogyakarta.")
+
+# --- Sidebar ---
+st.sidebar.header("Data & Filters")
+uploaded_file = st.sidebar.file_uploader("Upload Clean_Dataset.xlsx (optional)", type=["xlsx"])
+
+try:
+    df = load_data(uploaded_file)
+except FileNotFoundError as exc:
+    st.error(str(exc))
+    st.stop()
+
+cities = sorted(df["CityName"].unique().tolist())
+selected_cities = st.sidebar.multiselect("Cities to inspect", cities, default=cities)
+filtered_df = df[df["CityName"].isin(selected_cities)] if selected_cities else df
+
+# --- Top KPIs ---
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("Total Visits", f"{len(filtered_df):,}")
+c2.metric("Unique Attractions", f"{filtered_df['Attraction'].nunique():,}")
+c3.metric("Average Rating", f"{filtered_df['Rating'].mean():.2f} / 5")
+c4.metric("Cities Covered", f"{filtered_df['CityName'].nunique()}")
+
+st.divider()
+
+# --- Tabs ---
+tab_eda, tab_model, tab_rec = st.tabs(["Overview & EDA", "Model Evaluation", "Recommendation"])
+
+with tab_eda:
+    col_left, col_right = st.columns(2)
+
+    with col_left:
+        st.subheader("Top 10 Most Visited Attractions")
+        attr_counts = filtered_df["Attraction"].value_counts().head(10)
+        attr_pct = (attr_counts / len(filtered_df) * 100).round(2)
+        fig, ax = plt.subplots(figsize=(9, 5))
+        sns.barplot(x=attr_counts.values, y=attr_counts.index, color="steelblue", ax=ax)
+        for i, (cnt, pct) in enumerate(zip(attr_counts.values, attr_pct.values)):
+            ax.text(cnt + max(attr_counts.values) * 0.015, i, f"{cnt:,} ({pct}%)", va="center", fontsize=9)
+        ax.set(xlabel="Visits", ylabel="", xlim=(0, attr_counts.max() * 1.25))
+        plt.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+
+    with col_right:
+        st.subheader("Distribution of Visitor Ratings")
+        fig, ax = plt.subplots(figsize=(8, 5))
+        sns.countplot(data=filtered_df, x="Rating", color="steelblue", ax=ax)
+        for p in ax.patches:
+            cnt = int(p.get_height())
+            pct = cnt / len(filtered_df) * 100 if len(filtered_df) else 0
+            ax.annotate(
+                f"{cnt:,}\n({pct:.1f}%)",
+                (p.get_x() + p.get_width() / 2.0, cnt),
+                ha="center",
+                va="bottom",
+                fontsize=9,
+            )
+        ax.set(xlabel="Rating", ylabel="Visits", ylim=(0, ax.get_ylim()[1] * 1.18 if ax.get_ylim()[1] else 1))
+        plt.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+
+    col_m, col_v = st.columns(2)
+
+    with col_m:
+        st.subheader("Visits per Month")
+        fig, ax = plt.subplots(figsize=(9, 4.5))
+        order_month = sorted(filtered_df["VisitMonth"].unique())
+        sns.countplot(data=filtered_df, x="VisitMonth", order=order_month, color="steelblue", ax=ax)
+        for p in ax.patches:
+            cnt = int(p.get_height())
+            ax.annotate(f"{cnt:,}", (p.get_x() + p.get_width() / 2.0, cnt), ha="center", va="bottom", fontsize=8.5)
+        ax.set(xlabel="Month", ylabel="Visits", ylim=(0, ax.get_ylim()[1] * 1.12 if ax.get_ylim()[1] else 1))
+        plt.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+
+    with col_v:
+        st.subheader("Average Rating by Visit Mode (95% CI)")
+        order_mode = (
+            filtered_df.groupby("VisitMode")["Rating"]
+            .mean()
+            .sort_values(ascending=False)
+            .index
+        )
+        fig, ax = plt.subplots(figsize=(8, 4.5))
+        sns.barplot(
+            data=filtered_df,
+            x="VisitMode",
+            y="Rating",
+            order=order_mode,
+            color="steelblue",
+            errorbar=("ci", 95),
+            ax=ax,
+        )
+        ax.set(xlabel="Visit Mode", ylabel="Average Rating", ylim=(0, 5.2))
+        plt.xticks(rotation=20, ha="right")
+        plt.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+
+    st.subheader("Average Rating by Attraction Type")
+    type_summary = (
+        filtered_df.groupby("AttractionType")["Rating"]
+        .agg(["count", "mean"])
+        .sort_values("mean", ascending=False)
+    )
+    fig, ax = plt.subplots(figsize=(10, 6))
+    sns.barplot(x=type_summary["mean"], y=type_summary.index, color="steelblue", ax=ax)
+    for i, (mean_val, cnt) in enumerate(zip(type_summary["mean"], type_summary["count"])):
+        ax.text(mean_val + 0.05, i, f"{mean_val:.3f} (n={cnt:,})", va="center", fontsize=8.5)
+    ax.set(xlabel="Average Rating", ylabel="", xlim=(0, 5.7))
+    plt.tight_layout()
     st.pyplot(fig)
+    plt.close(fig)
 
+with tab_model:
+    rf_pipe, metrics_df, feat_imp_df = train_models(df)
 
-# TAB 9: INTERACTIVE PREDICTION SIMULATOR
+    st.subheader("Model Performance (Holdout Test Set)")
+    st.dataframe(metrics_df, use_container_width=True, hide_index=True)
 
-with tab9:
-    st.header("9. Interactive Heart Attack Risk Simulator")
-    pred_model_name = st.selectbox("Select Primary Model:", list(results.keys()), key="pred_model")
-    active_model = results[pred_model_name]["model"]
+    st.subheader("Permutation Importance (Increase in RMSE)")
+    fig, ax = plt.subplots(figsize=(8, 4))
+    sns.barplot(data=feat_imp_df, x="Importance", y="Feature", color="steelblue", ax=ax)
+    ax.set(xlabel="Importance (RMSE increase)", ylabel="Feature")
+    plt.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
 
-    with st.form("prediction_form"):
-        c1, c2, c3 = st.columns(3)
-        age = c1.number_input("Age (years)", 20, 100, int(df["age"].median()))
-        sex = c2.selectbox("Sex (0 = Female, 1 = Male)", [0, 1])
-        cp = c3.selectbox("Chest Pain Type (cp: 0-3)", [0, 1, 2, 3])
+with tab_rec:
+    rf_pipe, _, _ = train_models(df)
+    st.subheader("Recommend Attractions")
 
-        trtbps = c1.number_input("Resting Blood Pressure (trtbps, mm Hg)", 80, 220, int(df["trtbps"].median()))
-        chol = c2.number_input("Serum Cholesterol (chol, mg/dL)", 100, 600, int(df["chol"].median()))
-        fbs = c3.selectbox("Fasting Blood Sugar > 120 mg/dL (fbs: 0=No, 1=Yes)", [0, 1])
+    r1, r2, r3, r4 = st.columns(4)
+    rec_city = r1.selectbox("City", cities)
+    rec_month = r2.selectbox("Visit Month", sorted(df["VisitMonth"].unique().tolist()))
+    rec_year = r3.selectbox("Visit Year", sorted(df["VisitYear"].unique().tolist()))
+    rec_mode = r4.selectbox("Visit Mode", sorted(df["VisitMode"].unique().tolist()))
 
-        restecg = c1.selectbox("Resting ECG Results (restecg: 0-2)", [0, 1, 2])
-        thalachh = c2.number_input("Max Heart Rate Achieved (thalachh)", 60, 220, int(df["thalachh"].median()))
-        exng = c3.selectbox("Exercise Induced Angina (exng: 0=No, 1=Yes)", [0, 1])
+    crowd_pref = st.radio(
+        "Crowd Preference",
+        ["Balanced", "Quiet / Off-peak", "Popular / Bustling"],
+        horizontal=True,
+    )
+    top_n = st.slider("Number of recommendations", min_value=3, max_value=10, value=5)
 
-        oldpeak = c1.number_input("ST Depression Induced by Exercise (oldpeak)", 0.0, 7.0, float(df["oldpeak"].median()), step=0.1)
-        slp = c2.selectbox("Slope of Peak Exercise ST Segment (slp: 0-2)", [0, 1, 2])
-        caa = c3.selectbox("Number of Major Vessels (caa: 0-4)", [0, 1, 2, 3, 4])
-        thall = c1.selectbox("Thalassemia (thall: 0-3)", [0, 1, 2, 3])
+    recs = recommend_attractions(
+        df=df,
+        model_pipe=rf_pipe,
+        city=rec_city,
+        month=int(rec_month),
+        year=int(rec_year),
+        visit_mode=rec_mode,
+        crowd_pref=crowd_pref,
+        top_n=top_n,
+    )
 
-        submitted = st.form_submit_button("Predict Risk Now")
-
-    if submitted:
-        input_df = pd.DataFrame([{
-            "age": age, "sex": sex, "cp": cp, "trtbps": trtbps, "chol": chol,
-            "fbs": fbs, "restecg": restecg, "thalachh": thalachh, "exng": exng,
-            "oldpeak": oldpeak, "slp": slp, "caa": caa, "thall": thall
-        }])
-
-        # Primary selected model result
-        prob = active_model.predict_proba(input_df)[0][1]
-        pred = active_model.predict(input_df)[0]
-
-        st.subheader(f"Primary Model Result: {pred_model_name}")
-        if pred == 1:
-            st.error(f"**Prediction: High Risk (Output = 1)** — Estimated Probability: **{prob*100:.2f}%**")
-        else:
-            st.success(f"**Prediction: Low Risk (Output = 0)** — Estimated Probability: **{prob*100:.2f}%**")
-
-        # Comparison across all 7 models
-        st.divider()
-        st.subheader("All 7 Models Prediction Comparison")
-        all_preds = []
-        high_risk_votes = 0
-
-        for name, res in results.items():
-            m = res["model"]
-            p = m.predict_proba(input_df)[0][1]
-            cls = int(m.predict(input_df)[0])
-            if cls == 1:
-                high_risk_votes += 1
-            all_preds.append({
-                "Model": name,
-                "Prediction": "High Risk (1)" if cls == 1 else "Low Risk (0)",
-                "High Risk Probability (%)": round(p * 100, 2),
-                "Model Test ROC-AUC": round(res["roc_auc"], 4)
-            })
-
-        pred_summary_df = pd.DataFrame(all_preds).sort_values(by="High Risk Probability (%)", ascending=False)
-        st.dataframe(pred_summary_df, use_container_width=True)
-
-        st.info(
-            f"**Ensemble Consensus:** **{high_risk_votes} out of {len(results)} models** "
-            f"predict **High Risk (Output = 1)** for this patient profile."
+    if recs.empty:
+        st.warning("No attractions available for the selected filters.")
+    else:
+        st.dataframe(
+            recs[
+                [
+                    "Attraction",
+                    "AttractionType",
+                    "Crowd_Level",
+                    "Historical_Visits",
+                    "Avg_Historical_Rating",
+                    "Predicted_Rating",
+                    "Recommendation_Score",
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True,
         )
