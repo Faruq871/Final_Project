@@ -16,7 +16,6 @@ from sklearn.preprocessing import OneHotEncoder
 
 st.set_page_config(
     page_title="Tourist Attraction Analysis & Recommendation",
-    page_icon="🌴",
     layout="wide",
 )
 
